@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .db import pool
 from .routes import router
+from .config import settings
 
 
 @asynccontextmanager
@@ -18,9 +19,9 @@ app = FastAPI(title="Transperth Driver Directions", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://transperth-route.vercel.app",
+        origin.strip()
+        for origin in settings.cors_allowed_origins.split(",")
+        if origin.strip()
     ],
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,19 +1,23 @@
-import httpx
-from fastapi import APIRouter, HTTPException, Query
+import json
 
-from . import osrm
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from . import osrm, valhalla
 from .ai import reword
 from .db import pool
 from .signals import annotate_turn_signals, signals_along_shape
 from .schemas import (
     DriverStep,
+    DirectionsTable,
     Leg,
     PatternStop,
     RoutePattern,
     RouteVariant,
     ShapeMatchDiagnostics,
 )
-from .steps import apply_confirmed_route_steps, build_steps
+from .steps import build_steps
+from .shape_directions import ShapeLine, build_shape_table, matched_segments
 
 router = APIRouter(prefix="/api")
 
@@ -109,18 +113,36 @@ def trip_match_diagnostics(trip_id: str):
 
 
 @router.get("/trips/{trip_id}/steps", response_model=list[DriverStep])
-def trip_steps(trip_id: str, ai: bool = True):
+def trip_steps(trip_id: str, response: Response, ai: bool = True):
     pattern = trip_pattern(trip_id)
     try:
-        # Stop-to-stop routing yields maneuver-level detail (roundabouts,
-        # end-of-road) that shape-matching collapses on dense GTFS shapes.
-        legs = osrm.get_legs(pattern.stops)
+        maneuvers = osrm.match_shape(
+            pattern.shape,
+            cache_key=pattern.variant.shape_id,
+        )
+        diagnostics = osrm.diagnose_shape_match(
+            pattern.shape,
+            cache_key=pattern.variant.shape_id,
+        )
+        if diagnostics.warnings:
+            response.headers["X-Route-Warnings"] = json.dumps(diagnostics.warnings)
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(502, f"Routing service failed: {e}")
-    steps = apply_confirmed_route_steps(
-        build_steps([m for leg in legs for m in leg.steps]),
-        pattern.variant.route_number,
-        pattern.variant.shape_id,
-    )
+    steps = build_steps(maneuvers)
     steps = annotate_turn_signals(steps, signals_along_shape(pattern.variant.shape_id))
     return reword(steps) if ai else steps
+
+
+@router.get(
+    "/trips/{trip_id}/directions-table",
+    response_model=DirectionsTable,
+    response_model_exclude_none=True,
+)
+def trip_directions_table(trip_id: str, debug: bool = False):
+    pattern = trip_pattern(trip_id)
+    try:
+        shape = ShapeLine(pattern.shape)
+        segments, warnings = matched_segments(shape, valhalla.trace_shape(pattern.shape))
+        return build_shape_table(pattern, segments, warnings, debug=debug)
+    except (RuntimeError, httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, f"Routing service failed: {e}")

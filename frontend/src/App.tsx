@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchRouteVariants, type RouteVariant } from "./routeApi";
+import { LngLat } from "maplibre-gl";
+import {
+  fetchDirectionsTable,
+  fetchRouteVariants,
+  type DirectionsTableData,
+  type RouteVariant,
+} from "./routeApi";
 import {
   ArrowDown,
   ArrowRight,
   BusFront,
-  Check,
   ChevronDown,
   CircleAlert,
-  Flag,
-  MapPin,
-  Plus,
   Printer,
   Ruler,
   Search,
   Sparkles,
-  Trash2,
 } from "lucide-react";
 import "./route-desk.css";
 import { RouteMap } from "./RouteMap";
+import { DirectionsTable } from "./DirectionsTable";
 
 type DriverStep = {
   step: number;
@@ -45,79 +47,11 @@ function formatDistance(meters: number) {
     : `${Math.round(meters)} m`;
 }
 
-function formatTurnDetails(step: DriverStep, previousStep?: DriverStep) {
-  const distance = formatDistance(previousStep?.distance_m ?? step.distance_m);
-  const maneuver = step.maneuver?.toLowerCase() ?? "";
-  const action =
-    ROUNDABOUT_MANEUVERS.has(maneuver) && step.roundabout_exit
-      ? `Exit ${step.roundabout_exit}`
-      : step.turn
-        ? `${maneuver === "fork" ? "keep" : "turn"} ${step.turn}`
-        : "continue";
-  return `${distance} · ${action}`;
-}
-
 function displayStopName(name: string | null, fallback: string) {
   const displayName = name
     ?.replace(/\s+(?:stand|zone)\s+[a-z0-9]+$/i, "")
     .trim();
   return displayName || fallback;
-}
-
-const ROUNDABOUT_MANEUVERS = new Set([
-  "roundabout",
-  "rotary",
-  "roundabout turn",
-]);
-
-type ManeuverContext = {
-  kind: "roundabout" | "end-of-road" | "fork" | "traffic-light" | "street";
-  label: string;
-};
-
-const MANEUVER_TAGS: { kind: ManeuverContext["kind"]; label: string }[] = [
-  { kind: "street", label: "STREET" },
-  { kind: "roundabout", label: "ROUNDABOUT" },
-  { kind: "end-of-road", label: "END OF ROAD" },
-  { kind: "fork", label: "FORK" },
-  { kind: "traffic-light", label: "TRAFFIC LIGHT" },
-];
-
-function maneuverTagChanges(
-  kind: ManeuverContext["kind"],
-): Partial<DriverStep> {
-  const maneuverByKind: Record<ManeuverContext["kind"], string> = {
-    street: "turn",
-    roundabout: "roundabout",
-    "end-of-road": "end of road",
-    fork: "fork",
-    "traffic-light": "turn",
-  };
-  return {
-    maneuver: maneuverByKind[kind],
-    traffic_signal: kind === "traffic-light",
-  };
-}
-
-function maneuverContext(step: DriverStep): ManeuverContext {
-  if (step.maneuver && ROUNDABOUT_MANEUVERS.has(step.maneuver.toLowerCase())) {
-    return {
-      kind: "roundabout",
-      label: step.roundabout_exit
-        ? `ROUNDABOUT · EXIT ${step.roundabout_exit}`
-        : "ROUNDABOUT",
-    };
-  }
-  if (step.maneuver === "end of road") {
-    return { kind: "end-of-road", label: "END OF ROAD" };
-  }
-  if (step.maneuver === "fork") {
-    return { kind: "fork", label: "FORK" };
-  }
-  if (step.traffic_signal) {
-    return { kind: "traffic-light", label: "TRAFFIC LIGHT" };
-  }
-  return { kind: "street", label: "STREET" };
 }
 
 function App() {
@@ -126,8 +60,16 @@ function App() {
   const [selectedTrip, setSelectedTrip] = useState("");
   const [patternOpen, setPatternOpen] = useState(false);
   const [steps, setSteps] = useState<DriverStep[]>([]);
+  const [directionsTable, setDirectionsTable] =
+    useState<DirectionsTableData | null>(null);
   const [routeShape, setRouteShape] = useState<[number, number][]>([]);
-  const [routeDistanceM, setRouteDistanceM] = useState<number | null>(null);
+  const routeDistanceM =
+    routeShape.length < 2
+      ? null
+      : routeShape.slice(1).reduce((total, [lat, lon], index) => {
+          const [previousLat, previousLon] = routeShape[index];
+          return total + new LngLat(previousLon, previousLat).distanceTo(new LngLat(lon, lat));
+        }, 0);
   const [routeMapLoading, setRouteMapLoading] = useState(false);
   const [routeMapError, setRouteMapError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -137,6 +79,8 @@ function App() {
   const patternPickerRef = useRef<HTMLDivElement | null>(null);
   const rowIdRef = useRef(1);
   const stepsCacheRef = useRef<Map<string, DriverStep[]>>(new Map());
+  const tableCacheRef =
+    useRef<Map<string, DirectionsTableData>>(new Map());
   const patternTriggerRef = useRef<HTMLButtonElement | null>(null);
   const patternOptionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const selectedVariantIndex = variants.findIndex(
@@ -204,31 +148,6 @@ function App() {
     return () => controller.abort();
   }, [selectedTrip]);
 
-  useEffect(() => {
-    if (!selectedTrip) return;
-
-    const controller = new AbortController();
-
-    async function loadRouteDistance() {
-      try {
-        const response = await fetch(
-          `${API}/api/trips/${encodeURIComponent(selectedTrip)}/maneuvers`,
-          { signal: controller.signal },
-        );
-        const legs: { distance_m: number }[] = await response.json();
-        if (!response.ok) return;
-        setRouteDistanceM(
-          legs.reduce((total, leg) => total + leg.distance_m, 0),
-        );
-      } catch {
-        if (!controller.signal.aborted) setRouteDistanceM(null);
-      }
-    }
-
-    void loadRouteDistance();
-    return () => controller.abort();
-  }, [selectedTrip]);
-
   async function searchRoutes(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const number = routeNumber.trim();
@@ -244,9 +163,10 @@ function App() {
     setError("");
     setVariants([]);
     setSelectedTrip("");
-    setRouteDistanceM(null);
     setSteps([]);
+    setDirectionsTable(null);
     stepsCacheRef.current.clear();
+    tableCacheRef.current.clear();
     setRouteShape([]);
     setRouteMapLoading(false);
     setRouteMapError("");
@@ -273,22 +193,27 @@ function App() {
     setBuildingDirections(true);
     setError("");
     setSteps([]);
+    setDirectionsTable(null);
     setBuilt(false);
     try {
-      const response = await fetch(
-        `${API}/api/trips/${encodeURIComponent(selectedTrip)}/steps?ai=false`,
+      const table = await fetchDirectionsTable(API, selectedTrip);
+      setDirectionsTable(table);
+      tableCacheRef.current.set(selectedTrip, table);
+      setSteps(
+        table.rows.map((row, index) => ({
+          step: index + 1,
+          type: "maneuver",
+          turn: row.turn,
+          instruction: row.details,
+          maneuver: null,
+          modifier: null,
+          road: row.street,
+          roundabout_exit: null,
+          distance_m: 0,
+          cumulative_m: 0,
+          rowId: rowIdRef.current++,
+        })),
       );
-      const payload = await response.json();
-      if (!response.ok)
-        throw new Error(payload.detail ?? "Could not build directions.");
-      const directionRows = payload as DriverStep[];
-      const builtSteps = directionRows.map((step, index) => ({
-        ...step,
-        instruction: formatTurnDetails(step, directionRows[index - 1]),
-        rowId: rowIdRef.current++,
-      }));
-      stepsCacheRef.current.set(selectedTrip, builtSteps);
-      setSteps(builtSteps);
       setBuilt(true);
     } catch (err) {
       setError(
@@ -307,60 +232,15 @@ function App() {
       stepsCacheRef.current.set(selectedTrip, steps);
     }
     const cached = stepsCacheRef.current.get(variant.sample_trip_id);
-    if (variant.sample_trip_id !== selectedTrip) setRouteDistanceM(null);
+    const cachedTable = tableCacheRef.current.get(variant.sample_trip_id);
     setSelectedTrip(variant.sample_trip_id);
     setSteps(cached ?? []);
+    setDirectionsTable(cachedTable ?? null);
     setRouteShape([]);
     setRouteMapLoading(true);
     setRouteMapError("");
     setBuilt(Boolean(cached));
     setPatternOpen(false);
-  }
-
-  function updateStep(stepNumber: number, changes: Partial<DriverStep>) {
-    setSteps((current) =>
-      current.map((step) =>
-        step.step === stepNumber ? { ...step, ...changes } : step,
-      ),
-    );
-  }
-
-  function renumberRows(list: DriverStep[]) {
-    return list.map((step, index) => ({ ...step, step: index + 1 }));
-  }
-
-  function insertRow(afterStep: number | null) {
-    setSteps((current) => {
-      const index =
-        afterStep === null
-          ? 0
-          : current.findIndex((step) => step.step === afterStep) + 1;
-      const previous = current[index - 1];
-      const emptyRow: DriverStep = {
-        step: 0,
-        type: "custom",
-        turn: null,
-        instruction: "",
-        maneuver: null,
-        modifier: null,
-        road: null,
-        roundabout_exit: null,
-        distance_m: 0,
-        cumulative_m: previous?.cumulative_m ?? 0,
-        rowId: rowIdRef.current++,
-      };
-      return renumberRows([
-        ...current.slice(0, index),
-        emptyRow,
-        ...current.slice(index),
-      ]);
-    });
-  }
-
-  function deleteRow(stepNumber: number) {
-    setSteps((current) =>
-      renumberRows(current.filter((step) => step.step !== stepNumber)),
-    );
   }
 
   const activeVariant = variants.find(
@@ -629,7 +509,7 @@ function App() {
                 </p>
               </div>
             </div>
-            {steps.length > 0 && (
+            {directionsTable && (
               <button
                 className="print-button"
                 type="button"
@@ -640,195 +520,8 @@ function App() {
             )}
           </div>
 
-          {steps.length > 0 ? (
-            <div className="table-wrap">
-              <table className="directions-table">
-                <thead>
-                  <tr>
-                    <th className="col-turn">TURN</th>
-                    <th className="col-street">STREET / LANDMARK</th>
-                    <th>INSTRUCTIONS</th>
-                    <th className="col-actions">
-                      <button
-                        type="button"
-                        className="header-add-row"
-                        aria-label="Add empty row at start"
-                        title="Add empty row at start"
-                        onClick={() => insertRow(null)}
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeVariant && (
-                    <tr className="endpoint-row endpoint-start">
-                      <td>
-                        <span className="endpoint-icon" aria-hidden="true">
-                          <Flag size={17} />
-                        </span>
-                      </td>
-                      <td className="street-cell">
-                        <span className="endpoint-title">Start</span>
-                      </td>
-                      <td className="endpoint-detail" colSpan={2}>
-                        Start from{" "}
-                        {displayStopName(
-                          activeVariant.origin_stop,
-                          "Origin unavailable",
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                  {steps.map((step) => {
-                    const context = maneuverContext(step);
-                    return (
-                      <tr
-                        className={`direction-${step.turn?.toLowerCase() ?? "straight"} context-${context.kind}`}
-                        key={step.rowId ?? step.step}
-                      >
-                        <td className="turn-control-cell">
-                          <select
-                            className="turn-cell"
-                            aria-label={`Turn direction ${step.step}`}
-                            value={step.turn ?? ""}
-                            onChange={(event) =>
-                              updateStep(step.step, {
-                                turn: event.target.value || null,
-                              })
-                            }
-                          >
-                            <option value="">—</option>
-                            <option value="L">L</option>
-                            <option value="R">R</option>
-                          </select>
-                          <span className="print-only">{step.turn || "—"}</span>
-                        </td>
-                        <td className="street-cell">
-                          <span
-                            className="maneuver-tag-wrap"
-                            data-kind={context.kind}
-                          >
-                            <select
-                              className={`maneuver-badge maneuver-tag badge-${context.kind}`}
-                              aria-label={`Edit maneuver tag ${step.step}`}
-                              value={context.kind}
-                              onChange={(event) =>
-                                updateStep(
-                                  step.step,
-                                  maneuverTagChanges(
-                                    event.target
-                                      .value as ManeuverContext["kind"],
-                                  ),
-                                )
-                              }
-                            >
-                              {MANEUVER_TAGS.map((tag) => (
-                                <option key={tag.kind} value={tag.kind}>
-                                  {tag.label}
-                                </option>
-                              ))}
-                            </select>
-                          </span>
-                          <span className="print-only print-maneuver">
-                            {context.label}
-                          </span>
-                          <input
-                            aria-label={`Edit street or landmark ${step.step}`}
-                            value={step.road ?? ""}
-                            placeholder="Street name unavailable"
-                            onChange={(event) =>
-                              updateStep(step.step, {
-                                road: event.target.value || null,
-                              })
-                            }
-                          />
-                          <span className="print-only print-street">
-                            {step.road || "Street name unavailable"}
-                          </span>
-                        </td>
-                        <td className="details-cell">
-                          <input
-                            aria-label={`Edit turn details ${step.step}`}
-                            value={step.instruction}
-                            onChange={(event) =>
-                              updateStep(step.step, {
-                                instruction: event.target.value,
-                              })
-                            }
-                          />
-                          <span className="print-only">{step.instruction}</span>
-                        </td>
-                        <td className="row-actions">
-                          <button
-                            type="button"
-                            className="row-action add"
-                            aria-label={`Add empty row below row ${step.step}`}
-                            title="Add empty row below"
-                            onClick={() => insertRow(step.step)}
-                          >
-                            <Plus size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="row-action delete"
-                            aria-label={`Delete row ${step.step}`}
-                            title="Delete row"
-                            onClick={() => deleteRow(step.step)}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {activeVariant && (
-                    <tr className="endpoint-row endpoint-end">
-                      <td>
-                        <span className="endpoint-icon" aria-hidden="true">
-                          <MapPin size={17} />
-                        </span>
-                      </td>
-                      <td className="street-cell">
-                        <span className="endpoint-title">End</span>
-                      </td>
-                      <td className="endpoint-detail" colSpan={2}>
-                        Follow to{" "}
-                        {displayStopName(
-                          activeVariant.destination_stop ??
-                            activeVariant.headsign,
-                          "Destination unavailable",
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              <div className="table-footer">
-                <span>
-                  <Check size={15} /> {steps.length} instructions in this
-                  pattern
-                </span>
-                <button
-                  type="button"
-                  className="footer-add-row"
-                  onClick={() =>
-                    insertRow(steps[steps.length - 1]?.step ?? null)
-                  }
-                >
-                  <Plus size={12} /> ADD ROW
-                </button>
-                <button
-                  type="button"
-                  className="footer-add-row mobile-add-start"
-                  onClick={() => insertRow(null)}
-                >
-                  <Plus size={12} /> ADD AT START
-                </button>
-                <span>ROUTE DATA · OSM / OSRM</span>
-              </div>
-            </div>
+          {directionsTable ? (
+            <DirectionsTable table={directionsTable} />
           ) : (
             <div
               className={`empty-state${buildingDirections ? " is-building" : ""}`}

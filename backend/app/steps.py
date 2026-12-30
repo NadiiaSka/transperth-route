@@ -1,11 +1,21 @@
 """Build driver table rows from OSRM legs; the server owns structure, the AI only rewords."""
-from .schemas import DriverStep, Maneuver
+import re
+
+from .schemas import (
+    DirectionRow,
+    DirectionsTable,
+    DriverStep,
+    Maneuver,
+    RoutePattern,
+)
 
 _ROUNDABOUT = {"roundabout", "rotary", "roundabout turn"}
 _EXIT = {"exit roundabout", "exit rotary"}
 
 
 def _turn_code(modifier: str | None) -> str | None:
+    if modifier == "uturn":
+        return "U"
     if modifier and modifier.endswith("left"):
         return "L"
     if modifier and modifier.endswith("right"):
@@ -141,21 +151,108 @@ def build_steps(maneuvers: list[Maneuver]) -> list[DriverStep]:
     return rows
 
 
-def apply_confirmed_route_steps(
-    steps: list[DriverStep], route_number: str, shape_id: str | None
-) -> list[DriverStep]:
-    if route_number != "51" or shape_id != "125825":
-        return steps
+def _is_station(stop_name: str) -> bool:
+    return bool(
+        re.search(r"\b(?:Stn|Station)\b", stop_name, flags=re.IGNORECASE)
+        and re.search(r"\b(?:Stand|Bay)\b", stop_name, flags=re.IGNORECASE)
+    )
 
-    corrections = {
-        "Cecil Avenue": ("R", "Turn R onto Cecil Avenue"),
-        "Railway Parade": ("L", "At the end of Railway Parade, turn L"),
-    }
-    return [
-        step.model_copy(
-            update={"turn": corrections[step.road][0], "instruction": corrections[step.road][1]}
-        )
-        if step.road in corrections
-        else step
-        for step in steps
-    ]
+
+def _format_table_distance(meters: int) -> str:
+    if meters < 100:
+        rounded = max(0, round(meters / 10) * 10)
+        return f"{rounded} m"
+    if meters < 1000:
+        rounded = round(meters / 100) * 100
+        if rounded == 1000:
+            return "1 km"
+        return f"{rounded} m"
+    km = meters / 1000
+    rounded = round(km, 1)
+    if rounded.is_integer():
+        return f"{int(rounded)} km"
+    return f"{rounded:.1f} km"
+
+
+def _short_road_name(name: str) -> str:
+    # A road type may be followed by a direction, as in "Smith Road East".
+    end = r"(?=(?: (?:East|West|North|South))?$)"
+    replacements = (
+        (rf"\bRoad{end}", "Rd"),
+        (rf"\bStreet{end}", "St"),
+        (rf"\bAvenue{end}", "Av"),
+        (rf"\bLane{end}", "Ln"),
+        (rf"\bBoulevard{end}", "Bvd"),
+        (rf"\bHighway{end}", "Hwy"),
+        (r"\bEast$", "E"),
+        (r"\bWest$", "W"),
+        (r"\bNorth$", "N"),
+        (r"\bSouth$", "S"),
+        (r"\bStation$", "Stn"),
+    )
+    result = name
+    for pattern, replacement in replacements:
+        result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
+    if re.search(r"\bStand\b", result, flags=re.IGNORECASE):
+        result = re.sub(r"\s+", " ", result).strip()
+    return result
+
+
+def build_directions_table(
+    pattern: RoutePattern,
+    steps: list[DriverStep],
+    warnings: list[str] | None = None,
+) -> DirectionsTable:
+    first_stop = pattern.stops[0].stop_name if pattern.stops else ""
+    last_stop = pattern.stops[-1].stop_name if pattern.stops else ""
+    first_is_station = _is_station(first_stop)
+    last_is_station = _is_station(last_stop)
+
+    rows: list[DirectionRow] = []
+    previous_distance = 0
+    for index, step in enumerate(steps):
+        turn = "U" if step.maneuver == "uturn" or step.modifier == "uturn" else step.turn
+        if turn not in ("L", "R", "U"):
+            continue
+
+        street = _short_road_name(step.road) if step.road else "Unnamed road"
+        distance = _format_table_distance(step.distance_m)
+        maneuver = (step.maneuver or "").lower()
+
+        if not rows and first_is_station:
+            details = f"{turn} from Bus Stn"
+        elif turn == "U":
+            details = f"{distance}, U-turn"
+        elif maneuver in {"roundabout", "rotary", "roundabout turn"}:
+            if step.roundabout_exit:
+                exit_text = "1st" if step.roundabout_exit == 1 else (
+                    "2nd" if step.roundabout_exit == 2 else (
+                        "3rd" if step.roundabout_exit == 3 else f"{step.roundabout_exit}th"
+                    )
+                )
+                details = f"{distance}, RB {turn} ({exit_text} exit)"
+            else:
+                details = f"{distance}, RB {turn}"
+        elif maneuver == "end of road":
+            details = f"{distance}, {turn} at end of road"
+        else:
+            details = f"{distance}, {turn}"
+
+        if index == len(steps) - 1 and last_is_station:
+            details = f"{distance} {turn}, then {turn} to Stn"
+
+        rows.append(DirectionRow(turn=turn, street=street, details=details))
+
+    table_warnings = list(warnings or [])
+    if any(step.road is None for step in steps):
+        table_warnings.append("A road name was unavailable; an unnamed road is shown.")
+
+    return DirectionsTable(
+        title=pattern.variant.route_number,
+        **{"from": f"from {first_stop}"},
+        rows=rows,
+        to=last_stop,
+        warnings=table_warnings,
+    )
+
+

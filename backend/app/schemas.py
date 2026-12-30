@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 
 class RouteVariant(BaseModel):
@@ -30,6 +32,8 @@ class Maneuver(BaseModel):
     road: str | None
     roundabout_exit: int | None
     distance_m: int
+    lat: float | None = None
+    lon: float | None = None
     # L/R computed from approach vs departure geometry at roundabouts
     roundabout_turn: str | None = None
 
@@ -103,3 +107,28 @@ class ShapeMatchDiagnostics(BaseModel):
     max_geometry_deviation_m: float | None
     tracepoints: list[MatchTracepoint]
     matchings: list[ShapeMatchSegment]
+    warnings: list[str] = []
+
+
+class DirectionRow(BaseModel):
+    # "-" = straight on onto a renamed road; "" when the shape does not show the turn.
+    turn: Literal["L", "R", "U", "-", ""]
+    street: str
+    details: str
+
+
+class DirectionCandidate(BaseModel):
+    road: str | None
+    distance_m: float
+    angle_degrees: float | None
+    kept: bool
+    reason: str
+
+
+class DirectionsTable(BaseModel):
+    title: str
+    from_: str = Field(alias="from")
+    rows: list[DirectionRow]
+    to: str
+    warnings: list[str]
+    debug: list[DirectionCandidate] | None = None

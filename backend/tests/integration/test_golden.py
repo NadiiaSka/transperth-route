@@ -61,14 +61,43 @@ def test_trip_pattern_loads(client, case):
 
 
 def test_trip_steps_golden(client, case):
+    from app.config import settings
+
     meta = case["meta"]
+    route = case["body"]["routes"][0]
+    geometry = []
+    legs = []
+    for route_leg in route["legs"]:
+        legs.append(route_leg)
+        for step in route_leg["steps"]:
+            geometry.extend(step.get("geometry", {}).get("coordinates", []))
+    match_body = {
+        "code": "Ok",
+        "matchings": [
+            {
+                "confidence": 1.0,
+                "distance": sum(leg["distance"] for leg in route["legs"]),
+                "geometry": {"coordinates": geometry, "type": "LineString"},
+                "legs": legs,
+            }
+        ],
+        "tracepoints": [],
+    }
     router = MockRouter(assert_all_called=False)
-    router.get(url__startswith=f"{OSRM_MOCK_URL}/route/v1/driving/").mock(
-        return_value=httpx.Response(200, json=case["body"])
+    router.get(url__startswith=f"{OSRM_MOCK_URL}/match/v1/driving/").mock(
+        return_value=httpx.Response(200, json=match_body)
+    )
+    router.post(f"{settings.valhalla_url}/trace_attributes").mock(
+        return_value=httpx.Response(200, json={"shape": "", "edges": []})
     )
     with router:
         resp = client.get(f"/api/trips/{meta['trip_id']}/steps", params={"ai": "false"})
+        table_resp = client.get(f"/api/trips/{meta['trip_id']}/directions-table")
     assert resp.status_code == 200, resp.text
+    assert table_resp.status_code == 200, table_resp.text
+    table = table_resp.json()
+    assert table["title"] == case["route_number"]
+    assert set(table) == {"title", "from", "rows", "to", "warnings"}
     steps = resp.json()
     assert any(
         s["traffic_signal"] for s in steps

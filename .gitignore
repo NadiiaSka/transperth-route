@@ -14,3 +14,4 @@ data/gtfs/*
 !data/gtfs/.gitkeep
 data/osm/*
 !data/osm/.gitkeep
+data/valhalla/

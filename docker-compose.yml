@@ -35,5 +35,17 @@ services:
     ports:
       - "5001:5000"
 
+  # Bus map matching for the directions table. The first start builds road
+  # tiles into data/valhalla, which takes a few minutes.
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    environment:
+      build_elevation: "False"
+    volumes:
+      - ./data/valhalla:/custom_files
+      - ./data/osm/perth.osm.pbf:/custom_files/perth.osm.pbf:ro
+    ports:
+      - "8002:8002"
+
 volumes:
   pgdata:

@@ -11,6 +11,36 @@ export type RouteVariant = {
   destination_stop: string | null;
 };
 
+export type Turn = "L" | "R" | "U" | "-" | "";
+
+export type DirectionRow = {
+  turn: Turn;
+  street: string;
+  details: string;
+};
+
+export type DirectionsTableData = {
+  title: string;
+  from: string;
+  rows: DirectionRow[];
+  to: string;
+  warnings: string[];
+};
+
+export async function fetchDirectionsTable(
+  apiBaseUrl: string,
+  tripId: string,
+): Promise<DirectionsTableData> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/trips/${encodeURIComponent(tripId)}/directions-table`,
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload.detail ?? "Could not build the directions table.");
+  }
+  return payload as DirectionsTableData;
+}
+
 export async function fetchRouteVariants(
   apiBaseUrl: string,
   number: string,

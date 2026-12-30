@@ -1,4 +1,5 @@
 import math
+import hashlib
 
 import httpx
 
@@ -14,6 +15,7 @@ from .schemas import (
 )
 
 _ROUNDABOUT = {"roundabout", "rotary", "roundabout turn"}
+_MATCH_CACHE: dict[tuple[str, str], dict] = {}
 
 # Shared client: a fresh httpx.Client per call costs ~400 ms on Windows
 # (trust_env registry proxy lookup), and keep-alive avoids reconnecting.
@@ -108,33 +110,112 @@ def get_legs(stops: list[PatternStop]) -> list[Leg]:
     return legs
 
 
-def match_shape(shape: list[tuple[float, float]]) -> list[Maneuver]:
-    """Get road maneuvers while following the GTFS route geometry."""
-    if len(shape) < 2:
-        return []
-    coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in shape)
+def _shape_hash(shape: list[tuple[float, float]]) -> str:
+    encoded = repr(shape).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _match_request(chunk: list[tuple[float, float]]) -> dict:
+    coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in chunk)
     resp = _client.get(
         f"{settings.osrm_url}/match/v1/driving/{coords}",
-        params={"steps": "true", "overview": "false", "gaps": "ignore"},
+        params={"steps": "true", "overview": "full", "geometries": "geojson", "gaps": "ignore"},
         timeout=60,
     )
     data = resp.json()
     if resp.status_code != 200 or data.get("code") != "Ok":
         raise RuntimeError(f"OSRM match error: {data.get('code')} {data.get('message', '')}")
+    return data
 
-    return [
-        Maneuver(
-            type=step["maneuver"]["type"],
-            modifier=step["maneuver"].get("modifier"),
-            road=step.get("name") or None,
-            roundabout_exit=step["maneuver"].get("exit"),
-            distance_m=round(step["distance"]),
-        )
-        for matching in data["matchings"]
-        for leg in matching["legs"]
-        for step in leg["steps"]
-        if step["maneuver"]["type"] != "arrive"
-    ]
+
+def _matched_chunks(shape: list[tuple[float, float]]) -> dict:
+    if len(shape) <= 100:
+        return _match_request(shape)
+
+    chunks = []
+    start = 0
+    while start < len(shape):
+        chunk = shape[start:start + 100]
+        chunks.append(chunk)
+        if start + 100 >= len(shape):
+            break
+        start += 90
+
+    matchings = []
+    tracepoints = []
+    for chunk in chunks:
+        data = _match_request(chunk)
+        matchings.extend(data.get("matchings", []))
+        tracepoints.extend(data.get("tracepoints", []))
+    return {
+        "code": "Ok",
+        "matchings": matchings,
+        "tracepoints": tracepoints,
+    }
+
+
+def _get_match_data(
+    shape: list[tuple[float, float]],
+    cache_key: str | None,
+) -> dict:
+    shape_key = cache_key or _shape_hash(shape)
+    timetable_key = settings.timetable_version or "shape-data"
+    key = (shape_key, _shape_hash(shape) + ":" + timetable_key)
+    cached = _MATCH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    data = _matched_chunks(shape)
+    _MATCH_CACHE[key] = data
+    return data
+
+
+def match_shape(
+    shape: list[tuple[float, float]],
+    cache_key: str | None = None,
+) -> list[Maneuver]:
+    """Get road maneuvers while following the whole GTFS route geometry."""
+    if len(shape) < 2:
+        return []
+    data = _get_match_data(shape, cache_key)
+
+    maneuvers = []
+    seen: set[tuple] = set()
+    for matching in data["matchings"]:
+        for leg in matching["legs"]:
+            leg_steps = leg["steps"]
+            for si, step in enumerate(leg_steps):
+                if step["maneuver"]["type"] == "arrive":
+                    continue
+                location = step["maneuver"].get("location")
+                lon = location[0] if location else None
+                lat = location[1] if location else None
+                roundabout_turn = (
+                    _roundabout_turn(leg_steps, si)
+                    if step["maneuver"]["type"] in _ROUNDABOUT
+                    else None
+                )
+                maneuver = Maneuver(
+                    type=step["maneuver"]["type"],
+                    modifier=step["maneuver"].get("modifier"),
+                    road=step.get("name") or None,
+                    roundabout_exit=step["maneuver"].get("exit"),
+                    distance_m=round(step["distance"]),
+                    lat=lat,
+                    lon=lon,
+                    roundabout_turn=roundabout_turn,
+                )
+                identity = (
+                    maneuver.type,
+                    maneuver.modifier,
+                    maneuver.road,
+                    maneuver.roundabout_exit,
+                    maneuver.lat,
+                    maneuver.lon,
+                )
+                if identity not in seen:
+                    seen.add(identity)
+                    maneuvers.append(maneuver)
+    return maneuvers
 
 
 def _distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -159,25 +240,14 @@ def _distance_to_shape(point: tuple[float, float], shape: list[tuple[float, floa
     return nearest
 
 
-def diagnose_shape_match(shape: list[tuple[float, float]]) -> ShapeMatchDiagnostics:
+def diagnose_shape_match(
+    shape: list[tuple[float, float]],
+    cache_key: str | None = None,
+) -> ShapeMatchDiagnostics:
     """Return OSRM's snaps and compare its matched geometry with the GTFS line."""
     if len(shape) < 2:
         raise ValueError("A route shape needs at least two points")
-
-    coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in shape)
-    resp = _client.get(
-        f"{settings.osrm_url}/match/v1/driving/{coords}",
-        params={
-            "steps": "true",
-            "overview": "full",
-            "geometries": "geojson",
-            "gaps": "ignore",
-        },
-        timeout=60,
-    )
-    data = resp.json()
-    if resp.status_code != 200 or data.get("code") != "Ok":
-        raise RuntimeError(f"OSRM match error: {data.get('code')} {data.get('message', '')}")
+    data = _get_match_data(shape, cache_key)
 
     tracepoints = []
     snap_distances = []
@@ -209,7 +279,7 @@ def diagnose_shape_match(shape: list[tuple[float, float]]) -> ShapeMatchDiagnost
         matched_geometry.extend((point.lat, point.lon) for point in geometry)
         segment_deviations = [
             _distance_to_shape((point.lat, point.lon), shape)
-            for point in geometry[:: max(1, len(geometry) // 500)]
+            for point in geometry
         ]
         sorted_segment_deviations = sorted(segment_deviations)
         segment_p95_index = max(0, math.ceil(len(sorted_segment_deviations) * 0.95) - 1)
@@ -243,6 +313,23 @@ def diagnose_shape_match(shape: list[tuple[float, float]]) -> ShapeMatchDiagnost
     sorted_deviations = sorted(deviations)
     p95_index = max(0, math.ceil(len(sorted_deviations) * 0.95) - 1)
 
+    length_ratio = matched_length / gtfs_length if gtfs_length else None
+    max_geometry_deviation = max(deviations) if deviations else None
+    warnings = []
+    if length_ratio is not None and abs(length_ratio - 1) > settings.matched_length_tolerance_ratio:
+        warnings.append(
+            f"Matched length differs from shape length by {abs(length_ratio - 1) * 100:.1f}% "
+            f"(limit {settings.matched_length_tolerance_ratio * 100:.0f}%)."
+        )
+    if (
+        max_geometry_deviation is not None
+        and max_geometry_deviation > settings.max_matched_geometry_deviation_m
+    ):
+        warnings.append(
+            f"Matched geometry reaches {max_geometry_deviation:.1f} m from the shape "
+            f"(limit {settings.max_matched_geometry_deviation_m:.0f} m)."
+        )
+
     return ShapeMatchDiagnostics(
         input_point_count=len(shape),
         matched_point_count=len(snap_distances),
@@ -250,7 +337,7 @@ def diagnose_shape_match(shape: list[tuple[float, float]]) -> ShapeMatchDiagnost
         matching_count=len(matchings),
         gtfs_length_m=round(gtfs_length, 1),
         matched_length_m=round(matched_length, 1),
-        length_ratio=round(matched_length / gtfs_length, 3) if gtfs_length else None,
+        length_ratio=round(length_ratio, 3) if length_ratio is not None else None,
         mean_snap_distance_m=round(sum(snap_distances) / len(snap_distances), 1)
         if snap_distances
         else None,
@@ -262,7 +349,8 @@ def diagnose_shape_match(shape: list[tuple[float, float]]) -> ShapeMatchDiagnost
         p95_geometry_deviation_m=round(sorted_deviations[p95_index], 1)
         if sorted_deviations
         else None,
-        max_geometry_deviation_m=round(max(deviations), 1) if deviations else None,
+        max_geometry_deviation_m=round(max_geometry_deviation, 1) if max_geometry_deviation is not None else None,
         tracepoints=tracepoints,
         matchings=matchings,
+        warnings=warnings,
     )

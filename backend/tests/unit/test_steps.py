@@ -6,9 +6,11 @@ from app.steps import (
     _maneuver_detail,
     _roundabout_turn_code,
     _turn_code,
-    apply_confirmed_route_steps,
+    _format_table_distance,
+    build_directions_table,
     build_steps,
 )
+from app.schemas import RoutePattern, RouteVariant, PatternStop
 
 pytestmark = pytest.mark.unit
 
@@ -33,7 +35,7 @@ def m(type_, modifier=None, road=None, exit=None, dist=100, rturn=None):
         ("right", "R"),
         ("slight right", "R"),
         ("straight", None),
-        ("uturn", None),
+        ("uturn", "U"),
         (None, None),
     ],
 )
@@ -191,25 +193,80 @@ def test_continue_when_no_pending_turn():
 
 def test_uturn_has_no_turn_code():
     steps = build_steps([m("turn", "uturn", "Main St", dist=20)])
-    assert steps[0].turn is None
+    assert steps[0].turn == "U"
     assert steps[0].instruction == "Make a U-turn onto Main St"
 
 
-def _step(road):
-    return DriverStep(step=1, type="maneuver", instruction=f"onto {road}", road=road)
+@pytest.mark.parametrize(
+    "meters,expected",
+    [
+        (72, "70 m"),
+        (870, "900 m"),
+        (960, "1 km"),
+        (1040, "1 km"),
+        (3208, "3.2 km"),
+    ],
+)
+def test_table_distance_rounding(meters, expected):
+    assert _format_table_distance(meters) == expected
 
 
-def test_route_51_corrections_applied():
-    steps = [_step("Cecil Avenue"), _step("Railway Parade"), _step("Other St")]
-    out = apply_confirmed_route_steps(steps, "51", "125825")
-    assert (out[0].turn, out[0].instruction) == ("R", "Turn R onto Cecil Avenue")
-    assert (out[1].turn, out[1].instruction) == ("L", "At the end of Railway Parade, turn L")
-    assert out[2].instruction == "onto Other St"
-    # originals are not mutated
-    assert steps[0].turn is None
+def test_build_directions_table_contract():
+    variant = RouteVariant(
+        route_id="r1",
+        route_number="240",
+        agency_id=None,
+        direction_id=0,
+        headsign="Test",
+        shape_id="shape",
+        trip_count=1,
+        sample_trip_id="trip",
+        origin_stop="Kalamunda Bus Station, Stand 1",
+        destination_stop="Oats Street Station, Stand 3",
+    )
+    pattern = RoutePattern(
+        variant=variant,
+        stops=[
+            PatternStop(
+                sequence=1,
+                stop_id="a",
+                stop_code=None,
+                stop_name="Kalamunda Bus Station, Stand 1",
+                lat=-32,
+                lon=116,
+                arrival_time=None,
+            ),
+            PatternStop(
+                sequence=2,
+                stop_id="b",
+                stop_code=None,
+                stop_name="Oats Street Station, Stand 3",
+                lat=-31,
+                lon=115,
+                arrival_time=None,
+            ),
+        ],
+        shape=[(-32, 116), (-31, 115)],
+    )
+    steps = [
+        DriverStep(
+            step=1,
+            type="maneuver",
+            turn="L",
+            instruction="Turn L onto Main Road",
+            maneuver="turn",
+            road="Main Road",
+            distance_m=300,
+        )
+    ]
+
+    table = build_directions_table(pattern, steps, ["Check shape"])
+    assert table.title == "240"
+    assert table.from_ == "from Kalamunda Bus Station, Stand 1"
+    assert table.to == "Oats Street Station, Stand 3"
+    assert table.rows == [
+        type(table.rows[0])(turn="L", street="Main Rd", details="300 m L, then L to Stn")
+    ]
+    assert table.warnings == ["Check shape"]
 
 
-def test_corrections_only_for_route_51_shape_125825():
-    steps = [_step("Cecil Avenue")]
-    assert apply_confirmed_route_steps(steps, "240", "125950")[0].turn is None
-    assert apply_confirmed_route_steps(steps, "51", "999999")[0].turn is None
