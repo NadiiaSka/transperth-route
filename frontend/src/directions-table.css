@@ -79,6 +79,13 @@
   font: inherit;
   text-align: inherit;
 }
+.spec-directions-table select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 0;
+  background-image: none;
+}
 .from-row td {
   height: 54px;
   background: #fff;

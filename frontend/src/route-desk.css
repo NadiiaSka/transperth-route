@@ -1105,6 +1105,20 @@ button:disabled {
     left: 88%;
   }
 }
+.print-header {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 12px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid #ddd;
+  font-size: 11px;
+  color: #666;
+}
+.print-header-left,
+.print-header-right {
+  font-weight: 600;
+}
 .page-footer {
   display: flex;
   align-items: center;
@@ -1415,9 +1429,22 @@ button:disabled {
 @page {
   size: portrait;
   margin: 12mm;
+  @top-left {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 600 11px Arial, sans-serif;
+    color: #333;
+  }
+  @top-right {
+    content: string(print-date);
+    font: 600 11px Arial, sans-serif;
+    color: #333;
+  }
 }
 
 @media print {
+  #print-date-time {
+    string-set: print-date content;
+  }
   html,
   body,
   #root,

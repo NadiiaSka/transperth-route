@@ -118,6 +118,22 @@ function App() {
   }, [patternOpen]);
 
   useEffect(() => {
+    const dateElement = document.getElementById("print-date-time");
+    if (dateElement) {
+      const now = new Date();
+      const formatted = now.toLocaleString("en-US", {
+        month: "2-digit",
+        day: "2-digit",
+        year: "2-digit",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+      dateElement.textContent = `Generated: ${formatted}`;
+    }
+  }, []);
+
+  useEffect(() => {
     if (!selectedTrip) return;
 
     const controller = new AbortController();
@@ -267,6 +283,7 @@ function App() {
       </header>
 
       <main id="top" className="workspace">
+        <span id="print-date-time" style={{ display: "none" }}></span>
         <section className="intro-row">
           <div>
             <p className="eyebrow">
