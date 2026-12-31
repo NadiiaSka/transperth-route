@@ -234,7 +234,7 @@ def build_directions_table(
             else:
                 details = f"{distance}, RB {turn}"
         elif maneuver == "end of road":
-            details = f"{distance}, {turn} at end of road"
+            details = f"{distance}, to End {turn}"
         else:
             details = f"{distance}, {turn}"
 

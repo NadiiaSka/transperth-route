@@ -171,12 +171,6 @@ button:disabled {
   align-items: flex-start;
   gap: 13px;
 }
-.step-index {
-  flex: 0 0 34px;
-  padding-top: 2px;
-  color: var(--coral);
-  font: 500 12px var(--mono);
-}
 .panel-heading h2 {
   margin: 0 0 5px;
   color: var(--ink);
@@ -191,7 +185,7 @@ button:disabled {
   line-height: 1.5;
 }
 .route-form {
-  margin: 22px 0 0 47px;
+  margin: 22px 0 0;
 }
 .field-label {
   display: block;
@@ -271,7 +265,7 @@ button:disabled {
   grid-template-columns: minmax(200px, 1fr) auto;
   align-items: end;
   gap: 8px 12px;
-  margin: 18px 0 0 47px;
+  margin: 18px 0 0;
   max-width: 740px;
   animation: rise-in 0.25s ease-out both;
 }
@@ -419,7 +413,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin: 15px 0 0 47px;
+  margin: 15px 0 0;
   color: #a34532;
   font-size: 12px;
 }
@@ -1162,10 +1156,6 @@ button:disabled {
   .search-panel {
     padding: 19px 16px 20px;
   }
-  .route-form,
-  .variant-row {
-    margin-left: 0;
-  }
   .route-form {
     margin-top: 19px;
   }
@@ -1210,9 +1200,6 @@ button:disabled {
   }
   .compact-heading {
     gap: 8px;
-  }
-  .compact-heading .step-index {
-    flex-basis: 28px;
   }
   .directions-table {
     width: 100%;
@@ -1445,9 +1432,7 @@ button:disabled {
     box-shadow: none;
   }
   .route-badge {
-    color: #111 !important;
-    background: #fff !important;
-    border: 1px solid #777;
+    display: none !important;
   }
   .summary-main {
     min-width: 0;
@@ -1474,7 +1459,6 @@ button:disabled {
   .section-title-row {
     margin: 0 0 8px;
   }
-  .section-title-row .step-index,
   .section-title-row p {
     display: none;
   }

@@ -4,9 +4,9 @@
 .directions-warning {
   margin-bottom: 14px;
   padding: 12px 14px;
-  border: 1px solid #e97355;
-  background: #fff5f1;
-  color: #7a3527;
+  border: 1px solid #e0b000;
+  background: #fff8d6;
+  color: #5c4700;
   font-size: 13px;
 }
 .directions-warning ul {
@@ -25,19 +25,6 @@
   background: #fff;
   color: #535fc1;
   font-weight: 700;
-}
-.directions-title {
-  margin: 0 0 10px;
-  color: #333;
-  font: 400 24pt Arial, sans-serif;
-}
-.directions-title input {
-  width: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: #333;
-  font: inherit;
 }
 .spec-directions-table {
   width: 100%;
@@ -118,14 +105,37 @@
 .turn-row td {
   font: 700 27pt Roboto, Arial, sans-serif;
 }
-.turn-row input,
 .turn-row select {
   font: inherit;
   color: inherit;
 }
-.details-column input {
-  font-size: 15pt;
-  white-space: normal;
+.wrapping-field {
+  display: grid;
+}
+.wrapping-field::after,
+.wrapping-field textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrapping-field::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+}
+.wrapping-field textarea {
+  width: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: 0;
+  background: transparent;
+  color: inherit;
 }
 .destination-row td {
   height: 54px;
@@ -144,15 +154,9 @@
   .turn-row td {
     font-size: 16pt;
   }
-  .details-column input {
-    font-size: 11pt;
-  }
   .from-row td,
   .destination-row td {
     font-size: 16pt;
-  }
-  .directions-title {
-    font-size: 20pt;
   }
   .spec-directions-table .street-column {
     min-width: 0;

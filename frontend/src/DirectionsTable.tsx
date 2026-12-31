@@ -7,13 +7,11 @@ type DirectionsTableProps = {
 };
 
 export function DirectionsTable({ table }: DirectionsTableProps) {
-  const [title, setTitle] = useState(table.title);
   const [from, setFrom] = useState(table.from);
   const [to, setTo] = useState(table.to);
   const [rows, setRows] = useState<DirectionRow[]>(table.rows);
 
   useEffect(() => {
-    setTitle(table.title);
     setFrom(table.from);
     setTo(table.to);
     setRows(table.rows);
@@ -29,7 +27,6 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
 
   async function copyForGoogleSheets() {
     const htmlRows = [
-      `<tr><td colspan="3" style="font:24pt Arial;color:#333333">${escapeHtml(title)}</td></tr>`,
       `<tr><td colspan="3" style="background:#535FC1;color:white;font:11pt Roboto">${escapeHtml(from)}</td></tr>`,
       ...rows.map(
         (row) =>
@@ -39,7 +36,6 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
     ];
     const html = `<table style="border-collapse:collapse;border:1px solid #535FC1">${htmlRows.join("")}</table>`;
     const text = [
-      title,
       from,
       ...rows.map((row) => `${row.turn}\t${row.street}\t${row.details}`),
       `\t${to}\t`,
@@ -76,13 +72,6 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
         </button>
       </div>
 
-      <h2 className="directions-title">
-        <input
-          aria-label="Edit table title"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </h2>
       <table className="spec-directions-table">
         <thead>
           <tr>
@@ -119,21 +108,17 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
                 </select>
               </td>
               <td className="street-column">
-                <input
-                  aria-label={`Edit street ${index + 1}`}
+                <WrappingField
+                  label={`Edit street ${index + 1}`}
                   value={row.street}
-                  onChange={(event) =>
-                    updateRow(index, { street: event.target.value })
-                  }
+                  onChange={(street) => updateRow(index, { street })}
                 />
               </td>
               <td className="details-column">
-                <input
-                  aria-label={`Edit details ${index + 1}`}
+                <WrappingField
+                  label={`Edit details ${index + 1}`}
                   value={row.details}
-                  onChange={(event) =>
-                    updateRow(index, { details: event.target.value })
-                  }
+                  onChange={(details) => updateRow(index, { details })}
                 />
               </td>
             </tr>
@@ -150,6 +135,29 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
           </tr>
         </tbody>
       </table>
+    </div>
+  );
+}
+
+type WrappingFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+};
+
+// A one-line value that wraps instead of being cut off; CSS sizes it from data-value.
+function WrappingField({ label, value, onChange }: WrappingFieldProps) {
+  return (
+    <div className="wrapping-field" data-value={value}>
+      <textarea
+        aria-label={label}
+        rows={1}
+        value={value}
+        onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, " "))}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }}
+      />
     </div>
   );
 }

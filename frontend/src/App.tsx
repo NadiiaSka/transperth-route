@@ -283,7 +283,6 @@ function App() {
 
         <section className="search-panel" aria-label="Find a bus route">
           <div className="panel-heading">
-            <div className="step-index">01</div>
             <div>
               <h2>Find a route</h2>
               <p>Search by route number, then choose direction and pattern.</p>
@@ -499,7 +498,6 @@ function App() {
         <section className="directions-section">
           <div className="section-title-row">
             <div className="panel-heading compact-heading">
-              <div className="step-index">02</div>
               <div>
                 <h2>Driver directions</h2>
                 <p>

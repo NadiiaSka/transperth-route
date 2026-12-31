@@ -395,7 +395,7 @@ def build_shape_table(
                     if segment.exit_number:
                         details += f" ({_ordinal(segment.exit_number)} exit)"
                 elif segment.maneuver == "end of road":
-                    details = f"{distance}, {turn} at end of road"
+                    details = f"{distance}, to End {turn}"
                 else:
                     details = f"{distance}, {turn}"
                 reason = "Shape shows a turn onto this road."
