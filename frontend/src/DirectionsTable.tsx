@@ -25,6 +25,17 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
     );
   }
 
+  function addRow(afterIndex: number) {
+    setRows((current) => {
+      const newRow: DirectionRow = { turn: "", street: "", details: "" };
+      return [...current.slice(0, afterIndex + 1), newRow, ...current.slice(afterIndex + 1)];
+    });
+  }
+
+  function removeRow(index: number) {
+    setRows((current) => current.filter((_, i) => i !== index));
+  }
+
   async function copyForGoogleSheets() {
     const htmlRows = [
       `<tr><td colspan="3" style="background:#535FC1;color:white;font:11pt Roboto">${escapeHtml(from)}</td></tr>`,
@@ -93,19 +104,41 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
           {rows.map((row, index) => (
             <tr className={`turn-row turn-row-${row.turn.toLowerCase()}`} key={index}>
               <td className="turn-column">
-                <select
-                  aria-label={`Edit turn ${index + 1}`}
-                  value={row.turn}
-                  onChange={(event) =>
-                    updateRow(index, { turn: event.target.value as Turn })
-                  }
-                >
-                  <option value=""> </option>
-                  <option value="-">-</option>
-                  <option value="L">L</option>
-                  <option value="R">R</option>
-                  <option value="U">U</option>
-                </select>
+                <div className="turn-cell-wrapper">
+                  <select
+                    aria-label={`Edit turn ${index + 1}`}
+                    value={row.turn}
+                    onChange={(event) =>
+                      updateRow(index, { turn: event.target.value as Turn })
+                    }
+                  >
+                    <option value=""> </option>
+                    <option value="-">-</option>
+                    <option value="L">L</option>
+                    <option value="R">R</option>
+                    <option value="U">U</option>
+                  </select>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      onClick={() => addRow(index)}
+                      className="action-btn add-btn"
+                      title="Add row after this"
+                      aria-label={`Add row after turn ${index + 1}`}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeRow(index)}
+                      className="action-btn remove-btn"
+                      title="Remove this row"
+                      aria-label={`Remove turn ${index + 1}`}
+                    >
+                      −
+                    </button>
+                  </div>
+                </div>
               </td>
               <td className="street-column">
                 <WrappingField
