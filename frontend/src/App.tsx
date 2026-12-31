@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { LngLat } from "maplibre-gl";
 import {
   fetchDirectionsTable,
+  directionLetter,
   fetchRouteVariants,
   type DirectionsTableData,
   type RouteVariant,
 } from "./routeApi";
+import { DirectionBadge } from "./DirectionBadge";
 import {
   ArrowDown,
   ArrowRight,
@@ -246,6 +248,7 @@ function App() {
   const activeVariant = variants.find(
     (variant) => variant.sample_trip_id === selectedTrip,
   );
+  const activeDirection = directionLetter(activeVariant?.direction_id);
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -334,6 +337,9 @@ function App() {
                     }
                   }}
                 >
+                  {activeDirection && (
+                    <DirectionBadge letter={activeDirection} />
+                  )}
                   <span className="pattern-trigger-copy">
                     <strong>
                       {activeVariant
@@ -364,6 +370,7 @@ function App() {
                         "unknown destination",
                       );
                       const selected = variant.sample_trip_id === selectedTrip;
+                      const direction = directionLetter(variant.direction_id);
 
                       return (
                         <button
@@ -392,6 +399,7 @@ function App() {
                           }}
                         >
                           <span className="pattern-option-route">
+                            {direction && <DirectionBadge letter={direction} />}
                             <strong>{origin}</strong>
                             <ArrowRight size={14} />
                             <strong>{destination}</strong>
@@ -438,12 +446,7 @@ function App() {
             <div className="summary-main">
               <span className="summary-kicker">
                 {activeVariant.agency_id ?? "TRANSPERTH"} <span>·</span>{" "}
-                Direction{" "}
-                {activeVariant.direction_id === 0
-                  ? "F"
-                  : activeVariant.direction_id === 1
-                    ? "T"
-                    : "—"}
+                Direction {activeDirection ?? "—"}
               </span>
               <strong className="summary-route">
                 <span>

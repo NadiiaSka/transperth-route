@@ -300,6 +300,7 @@ button:disabled {
 }
 .pattern-trigger-copy {
   display: flex;
+  flex: 1;
   min-width: 0;
   flex-direction: column;
   gap: 4px;
@@ -442,6 +443,28 @@ button:disabled {
 }
 .route-badge strong {
   font: 700 22px/0.95 var(--display);
+}
+.direction-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  border: 3px solid #222;
+  font: 700 17px/1 Arial, sans-serif;
+}
+.direction-badge strong {
+  font: inherit;
+}
+.direction-badge-f {
+  color: #fff;
+  background: #222;
+}
+.direction-badge-t {
+  color: #222;
+  background: #fff;
 }
 .summary-main {
   display: flex;

@@ -11,6 +11,14 @@ export type RouteVariant = {
   destination_stop: string | null;
 };
 
+export type DirectionLetter = "F" | "T";
+
+export function directionLetter(directionId?: number | null): DirectionLetter | null {
+  if (directionId === 0) return "F";
+  if (directionId === 1) return "T";
+  return null;
+}
+
 export type Turn = "L" | "R" | "U" | "-" | "";
 
 export type DirectionRow = {
