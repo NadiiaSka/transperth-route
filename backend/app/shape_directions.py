@@ -399,7 +399,7 @@ def build_shape_table(
                 table_warnings.append("Some turns could not be determined from the shape.")
                 reason = "The turn onto this road is unknown."
             elif not turned:
-                turn, details = "-", f"{distance}, straight on"
+                turn, details = "-", f"{distance}, Straight"
                 reason = "Road name changes; the bus goes straight on."
             else:
                 turn = "U" if is_uturn else ("R" if angle > 0 else "L")
@@ -408,7 +408,7 @@ def build_shape_table(
                 elif segment.maneuver == "roundabout":
                     details = f"{distance}, RB {turn}"
                     if segment.exit_number:
-                        details += f" ({_ordinal(segment.exit_number)} exit)"
+                        details = f"{distance}, RB {_ordinal(segment.exit_number)} {turn}"
                 elif segment.maneuver == "end of road":
                     details = f"{distance}, to End {turn}"
                 else:

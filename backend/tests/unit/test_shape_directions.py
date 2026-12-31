@@ -41,8 +41,8 @@ def test_each_rename_going_straight_on_adds_a_row():
     ], [])
     assert rows(table) == [
         ("-", "A", "Start"),
-        ("-", "B", "100 m, straight on"),
-        ("-", "C", "100 m, straight on"),
+        ("-", "B", "100 m, Straight"),
+        ("-", "C", "100 m, Straight"),
     ]
 
 
@@ -85,7 +85,7 @@ def test_piece_of_25_m_or_more_gets_a_row():
         road("A", start + 26, line.length),
     ], [])
     assert [(row.turn, row.street) for row in table.rows] == [("-", "A"), ("-", "Short"), ("-", "A")]
-    assert table.rows[2].details == "30 m, straight on"
+    assert table.rows[2].details == "30 m, Straight"
 
 
 def test_short_link_inside_one_turn_is_not_a_row():
@@ -135,7 +135,7 @@ def test_roundabout_direction_comes_from_shape():
         road("A", 0, line.distances[1]),
         road("B", line.distances[1], line.length, maneuver="roundabout", exit_number=3),
     ], [])
-    assert rows(table)[1] == ("R", "B", "100 m, RB R (3rd exit)")
+    assert rows(table)[1] == ("R", "B", "100 m, RB 3rd R")
 
 
 def test_station_lanes_are_dropped_but_a_short_street_is_not():
