@@ -162,6 +162,8 @@ def matched_segments(shape: ShapeLine, trace: dict) -> tuple[list[RoadSegment], 
     line = decode_polyline(trace["shape"])
     segments: list[RoadSegment] = []
     warnings: list[str] = []
+    omitted_roads: dict[str, str] = {}
+    disconnected_roads: dict[str, str] = {}
     if any(point.get("type") == "unmatched" for point in trace.get("matched_points", [])):
         warnings.append("Some shape points could not be matched to the road network.")
 
@@ -182,11 +184,12 @@ def matched_segments(shape: ShapeLine, trace: dict) -> tuple[list[RoadSegment], 
             continue
         start, end, error = shape.follow(points, progress)
         valid = error <= settings.max_matched_geometry_deviation_m
+        edge_name = _road_name(edge.get("names") or [], previous_name) or "unnamed road section"
         if not valid:
-            warnings.append("Some matched roads do not follow the shape and were omitted.")
+            omitted_roads.setdefault(edge_name.casefold(), edge_name)
         if start - progress > settings.max_matched_geometry_deviation_m:
             connected = False
-            warnings.append("Some matched road sections are disconnected along the shape.")
+            disconnected_roads.setdefault(edge_name.casefold(), edge_name)
         if valid:
             progress = end
 
@@ -247,6 +250,18 @@ def matched_segments(shape: ShapeLine, trace: dict) -> tuple[list[RoadSegment], 
         roundabout_exits = None
         unnamed_m = 0.0
 
+    if disconnected_roads:
+        warnings.append(
+            "Some matched road sections are disconnected along the shape: "
+            + ", ".join(disconnected_roads.values())
+            + "."
+        )
+    if omitted_roads:
+        warnings.append(
+            "Some matched roads do not follow the shape and were omitted: "
+            + ", ".join(omitted_roads.values())
+            + "."
+        )
     if abs(total - shape.length) > shape.length * settings.matched_length_tolerance_ratio:
         warnings.append("Matched length differs from the shape length by more than the allowed tolerance.")
     return segments, list(dict.fromkeys(warnings))

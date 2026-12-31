@@ -163,4 +163,29 @@ def test_edge_away_from_the_shape_is_not_a_direction():
     data["shape"] = encode([(0.001, 0), (0.001, 0.002)])
     segments, warnings = matched_segments(ShapeLine(points), data)
     assert not segments[0].valid
-    assert warnings
+    assert "Some matched roads do not follow the shape and were omitted: Detour." in warnings
+
+
+def test_omitted_road_warning_lists_names_once_and_marks_unnamed_sections():
+    points = [(0, 0), (0, 0.001), (0, 0.002), (0, 0.003), (0, 0.004)]
+    data = trace(points, "Detour", "detour", "", "Other Road")
+    data["edges"][0]["names"] = ["5", "Detour"]
+    data["shape"] = encode([(0.001, lon) for _, lon in points])
+    _, warnings = matched_segments(ShapeLine(points), data)
+    assert (
+        "Some matched roads do not follow the shape and were omitted: "
+        "Detour, unnamed road section, Other Road."
+    ) in warnings
+
+
+def test_disconnected_warning_lists_each_road_after_a_gap():
+    points = [(0, i * 0.001) for i in range(10)]
+    data = trace(points, "Start", "", "Second Road", "", "second road", "", "", "", "Last Road")
+    data["edges"][2]["names"] = ["5", "Second Road"]
+    data["edges"] = [data["edges"][i] for i in (0, 2, 4, 6, 8)]
+    segments, warnings = matched_segments(ShapeLine(points), data)
+    assert [segment.connected for segment in segments] == [True, False, False, False]
+    assert (
+        "Some matched road sections are disconnected along the shape: "
+        "Second Road, unnamed road section, Last Road."
+    ) in warnings
