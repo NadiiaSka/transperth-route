@@ -12,6 +12,8 @@ Transperth Route Desk is a route-planning aid for bus drivers in Perth, Western 
 - See the route on an interactive map, with its start, end and distance.
 - Generate a run sheet with turns, street names and maneuver details.
 - Review and edit the instructions, add or remove rows, and print the result.
+- Create a Google spreadsheet containing the edited directions in local development;
+  the deployed version displays "Coming soon."
 
 **Preview only:** Generated directions require human review before use. Always check them against current route information and road conditions.
 
@@ -32,6 +34,22 @@ directions table and OSRM for other routing. The frontend is built with React, T
 MapLibre GL; the backend uses FastAPI and PostGIS.
 
 Map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+## Google Sheets setup
+
+Creating spreadsheets is available in local development only and requires a
+Google Cloud project and user consent:
+
+1. Enable the Google Sheets API, configure the OAuth consent screen, and add the
+   `https://www.googleapis.com/auth/drive.file` scope. If the app is in testing
+   mode, add each intended Google account as a test user.
+2. Create an OAuth client ID for a web application and add the local frontend origin
+   (for example `http://localhost:5173`) to its authorized JavaScript origins.
+3. Set `VITE_GOOGLE_CLIENT_ID` to that client ID in `frontend/.env.local` for
+   local development. Restart the development server after changing it.
+
+The button asks the user to sign in and grant access to files created by the app,
+then creates and opens the spreadsheet. Allow pop-ups for the site.
 
 ## Testing
 

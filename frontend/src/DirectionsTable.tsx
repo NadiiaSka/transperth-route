@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DirectionsTableData, DirectionRow, Turn } from "./routeApi";
+import { authorizeGoogleSheets, createDirectionsSheet } from "./googleSheets";
 import "./directions-table.css";
 
 type DirectionsTableProps = {
@@ -10,6 +11,9 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
   const [from, setFrom] = useState(table.from);
   const [to, setTo] = useState(table.to);
   const [rows, setRows] = useState<DirectionRow[]>(table.rows);
+  const [copyStatus, setCopyStatus] = useState("");
+  const [creatingSheet, setCreatingSheet] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState("");
 
   useEffect(() => {
     setFrom(table.from);
@@ -24,7 +28,6 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
       ),
     );
   }
-
   function addRow(afterIndex: number) {
     setRows((current) => {
       const newRow: DirectionRow = { turn: "", street: "", details: "" };
@@ -37,30 +40,35 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
   }
 
   async function copyForGoogleSheets() {
-    const htmlRows = [
-      `<tr><td colspan="3" style="background:#535FC1;color:white;font:11pt Roboto">${escapeHtml(from)}</td></tr>`,
-      ...rows.map(
-        (row) =>
-          `<tr><td style="width:11%;text-align:center;color:${turnColor(row.turn)};font:bold 27pt Roboto">${escapeHtml(row.turn)}</td><td style="width:45%;color:${turnColor(row.turn)};font:bold 27pt Roboto">${escapeHtml(row.street)}</td><td style="width:44%;color:${turnColor(row.turn)};font:bold 27pt Roboto">${escapeHtml(row.details)}</td></tr>`,
-      ),
-      `<tr><td></td><td style="font:bold 24pt Roboto;color:#444444">${escapeHtml(to)}</td><td></td></tr>`,
-    ];
-    const html = `<table style="border-collapse:collapse;border:1px solid #535FC1">${htmlRows.join("")}</table>`;
-    const text = [
-      from,
-      ...rows.map((row) => `${row.turn}\t${row.street}\t${row.details}`),
-      `\t${to}\t`,
-    ].join("\n");
+    if (!import.meta.env.DEV) {
+      setCopyStatus("Coming soon.");
+      return;
+    }
 
-    if (navigator.clipboard?.write) {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([text], { type: "text/plain" }),
-        }),
-      ]);
-    } else {
-      await navigator.clipboard.writeText(`${text}\n\n${html}`);
+    let sheetWindow: Window | null = null;
+    try {
+      setCopyStatus("");
+      setSheetUrl("");
+      sheetWindow = window.open("", "_blank");
+      if (!sheetWindow) {
+        throw new Error("Allow pop-ups to open the directions in Google Sheets.");
+      }
+      setCreatingSheet(true);
+      const token = await authorizeGoogleSheets();
+      const url = await createDirectionsSheet(token, table.title, from, rows, to);
+      setSheetUrl(url);
+      if (sheetWindow.closed) {
+        setCopyStatus("Directions created in Google Sheets.");
+      } else {
+        sheetWindow.opener = null;
+        sheetWindow.location.replace(url);
+        setCopyStatus("Directions opened in Google Sheets.");
+      }
+    } catch (error) {
+      sheetWindow?.close();
+      setCopyStatus(error instanceof Error ? error.message : "Could not create the Google sheet.");
+    } finally {
+      setCreatingSheet(false);
     }
   }
 
@@ -78,9 +86,15 @@ export function DirectionsTable({ table }: DirectionsTableProps) {
       )}
 
       <div className="directions-table-actions">
-        <button type="button" onClick={() => void copyForGoogleSheets()}>
-          Copy for Google Sheets
+        {copyStatus && (
+          <span role="status" className={copyStatus === "Coming soon." ? "coming-soon" : undefined}>
+            {copyStatus}
+          </span>
+        )}
+        <button type="button" onClick={() => void copyForGoogleSheets()} disabled={creatingSheet}>
+          {creatingSheet ? "Creating Google Sheet..." : "Copy to Google Sheets"}
         </button>
+        {sheetUrl && <a href={sheetUrl} target="_blank" rel="noopener noreferrer">Open sheet</a>}
       </div>
 
       <table className="spec-directions-table">
@@ -193,19 +207,4 @@ function WrappingField({ label, value, onChange }: WrappingFieldProps) {
       />
     </div>
   );
-}
-
-function turnColor(turn: Turn) {
-  if (turn === "L") return "#0000FF";
-  if (turn === "R") return "#FF0000";
-  if (turn === "U") return "#7A3E9D";
-  return "#333333";
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }

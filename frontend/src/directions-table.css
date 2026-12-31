@@ -15,8 +15,15 @@
 }
 .directions-table-actions {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   justify-content: flex-end;
   margin-bottom: 10px;
+}
+.directions-table-actions .coming-soon {
+  color: #535fc1;
+  font-weight: 700;
 }
 .directions-table-actions button {
   min-height: 38px;
