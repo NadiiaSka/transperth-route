@@ -525,20 +525,6 @@ button:disabled {
   background: var(--surface);
   box-shadow: 0 6px 20px #223c2b0a;
 }
-.route-map-heading {
-  display: flex;
-  min-height: 38px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
-  color: var(--muted);
-  background: #fbfcf8;
-  font: 10px var(--mono);
-}
-.route-map-heading span:last-child {
-  color: var(--green);
-}
 .route-map-frame {
   position: relative;
   height: 360px;

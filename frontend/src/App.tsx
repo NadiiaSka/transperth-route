@@ -492,12 +492,6 @@ function App() {
 
         {activeVariant && (
           <section className="route-map-panel" aria-label="Route line map">
-            <div className="route-map-heading">
-              <span>ROUTE LINE</span>
-              <span>
-                {activeVariant.route_number} · {routeShape.length || "—"} points
-              </span>
-            </div>
             <div className="route-map-frame">
               <RouteMap coordinates={routeShape} />
               {(routeMapLoading || routeMapError || routeShape.length < 2) && (
