@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://transperth:transperth@localhost:5432/transperth"
     osrm_url: str = "http://localhost:5001"
     valhalla_url: str = "http://localhost:8002"
+    valhalla_bypass_secret: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
     timetable_version: str = ""

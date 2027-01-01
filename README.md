@@ -25,13 +25,18 @@ To inspect the road candidates and the reason each was kept or dropped, request
 It needs a Valhalla service (`VALHALLA_URL`, default `http://localhost:8002`), including on any
 deployed backend. With `data/osm/perth.osm.pbf` in place, start it with
 `docker compose up -d valhalla`. Routes outside that map extract cannot be matched. After
-replacing the extract, delete `data/valhalla` so the tiles are rebuilt.
+replacing the extract, rebuild the tiles in `valhalla`.
+
+For a Valhalla deployment protected with Vercel Authentication, set the backend's
+`VALHALLA_URL` to its HTTPS URL and `VALHALLA_BYPASS_SECRET` to the Valhalla project's
+Protection Bypass for Automation secret. Keep the secret out of source control. Leave it
+unset for local Valhalla.
 
 To package the existing Valhalla tiles into a standalone image, first start the local Valhalla
 service and wait for its tile build to finish, then run from the repository root:
 
 ```powershell
-docker build -f backend\valhalla\Dockerfile -t transperth-valhalla:local data\valhalla
+docker build -t transperth-valhalla:local valhalla
 ```
 
 The image includes a snapshot of the tiles and configuration; rebuild it after updating them.

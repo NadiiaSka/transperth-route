@@ -42,6 +42,10 @@ def _trace_cached(
 ) -> dict:
     response = _client.post(
         f"{url}/trace_attributes",
+        headers=(
+            {"x-vercel-protection-bypass": settings.valhalla_bypass_secret}
+            if settings.valhalla_bypass_secret else {}
+        ),
         json={
             "shape": [{"lat": lat, "lon": lon} for lat, lon in shape],
             "costing": "bus",

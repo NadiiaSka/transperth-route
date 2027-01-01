@@ -4,8 +4,10 @@ import json
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 
+from app import valhalla
 from app.schemas import RoutePattern
 from app.shape_directions import ShapeLine, build_shape_table, matched_segments
 from app.steps import _short_road_name
@@ -13,6 +15,26 @@ from app.steps import _short_road_name
 pytestmark = pytest.mark.unit
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+@pytest.mark.parametrize("secret", ["", "test-bypass-secret"])
+def test_trace_shape_sends_optional_vercel_bypass_header(monkeypatch, secret):
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, json={"edges": []})
+
+    monkeypatch.setattr(valhalla.settings, "valhalla_bypass_secret", secret)
+    monkeypatch.setattr(valhalla.settings, "valhalla_url", "https://valhalla.test")
+    valhalla._trace_cached.cache_clear()
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        monkeypatch.setattr(valhalla, "_client", client)
+        assert valhalla.trace_shape([(0, 0), (0, 0.001)]) == {"edges": []}
+    valhalla._trace_cached.cache_clear()
+
+    assert len(requests) == 1
+    assert requests[0].headers.get("x-vercel-protection-bypass") == (secret or None)
 
 # route-table-spec.md, Appendix A: turn and street must match exactly. The first
 # turn of 7315571 is blank because its shape starts on Bank St.
