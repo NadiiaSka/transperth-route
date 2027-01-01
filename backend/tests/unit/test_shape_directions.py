@@ -32,6 +32,40 @@ def rows(table):
 STRAIGHT = [(0, 0), (0, 0.001), (0, 0.002), (0, 0.003)]
 
 
+def test_consecutive_road_c_and_road_a_are_replaced_with_warned_eqbs_row():
+    line = ShapeLine(STRAIGHT)
+    segments = [
+        road(name, line.distances[i], line.distances[i + 1])
+        for i, name in enumerate(["Previous", "Road C", "Road A"])
+    ]
+    table = build_shape_table(pattern(STRAIGHT), segments, ["Existing warning."], debug=True)
+    assert rows(table) == [
+        ("-", "Previous", "Start"),
+        ("L", "EQBS", "to stand A3"),
+    ]
+    assert table.warnings == [
+        "Existing warning.",
+        "Road C and Road A were replaced with EQBS to stand A3; verify this instruction.",
+    ]
+    assert all(not candidate.kept for candidate in table.debug[-2:])
+    assert all("Replaced" in candidate.reason for candidate in table.debug[-2:])
+
+
+@pytest.mark.parametrize("names", [
+    ["Previous", "Road C", "Other"],
+    ["Previous", "Road A", "Road C"],
+])
+def test_eqbs_replacement_does_not_change_other_road_sequences(names):
+    line = ShapeLine(STRAIGHT)
+    segments = [
+        road(name, line.distances[i], line.distances[i + 1])
+        for i, name in enumerate(names)
+    ]
+    table = build_shape_table(pattern(STRAIGHT), segments, [])
+    assert [row.street for row in table.rows] == names
+    assert not table.warnings
+
+
 def test_each_rename_going_straight_on_adds_a_row():
     line = ShapeLine(STRAIGHT)
     table = build_shape_table(pattern(STRAIGHT), [

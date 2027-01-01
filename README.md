@@ -22,6 +22,9 @@ segments that cannot be reliably aligned. Warnings can therefore mean the table 
 To inspect the road candidates and the reason each was kept or dropped, request
 `GET /api/trips/{trip_id}/directions-table?debug=true`.
 
+When consecutive direction rows are Road C followed by Road A, the table replaces them with
+`L, EQBS, to stand A3` and warns the driver to verify the instruction.
+
 It needs a Valhalla service (`VALHALLA_URL`, default `http://localhost:8002`), including on any
 deployed backend. With `data/osm/perth.osm.pbf` in place, start it with
 `docker compose up -d valhalla`. Routes outside that map extract cannot be matched. After

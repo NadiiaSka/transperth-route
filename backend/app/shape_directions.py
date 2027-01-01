@@ -327,6 +327,7 @@ def build_shape_table(
     shape = ShapeLine(pattern.shape)
     rows: list[DirectionRow] = []
     candidates: list[DirectionCandidate] = []
+    row_candidates: list[DirectionCandidate] = []
     previous: RoadSegment | None = None
     last_row_m = 0.0
     table_warnings = list(warnings)
@@ -419,6 +420,7 @@ def build_shape_table(
         last_row_m = segment.start_m
         previous = segment
         record(segment, angle, True, reason)
+        row_candidates.append(candidates[-1])
 
     if ends_at_station and last_distance and previous:
         into = station_turn or side(shape.turn_angle(previous.end_m))
@@ -428,6 +430,18 @@ def build_shape_table(
                 rows[-1].details = f"{last_distance} {turn}, then {into} to Stn"
             else:
                 rows[-1].details = f"{rows[-1].details}, then {into} to Stn"
+    index = 0
+    while index + 1 < len(rows):
+        if (rows[index].street.casefold(), rows[index + 1].street.casefold()) == ("road c", "road a"):
+            rows[index:index + 2] = [DirectionRow(turn="L", street="EQBS", details="to stand A3")]
+            for candidate in row_candidates[index:index + 2]:
+                candidate.kept = False
+                candidate.reason = "Replaced with the EQBS to stand A3 row."
+            row_candidates[index:index + 2] = [row_candidates[index]]
+            table_warnings.append(
+                "Road C and Road A were replaced with EQBS to stand A3; verify this instruction."
+            )
+        index += 1
     if not pattern.stops:
         table_warnings.append("Start and end stops are unavailable.")
     return DirectionsTable(
