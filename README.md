@@ -71,3 +71,5 @@ then creates and opens the spreadsheet. Allow pop-ups for the site.
 ## Testing
 
 See the [backend test guide](backend/tests/README.md), [end-to-end test guide](e2e/README.md), and [performance test guide](perf/README.md).
+
+deploy
