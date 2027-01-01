@@ -27,6 +27,18 @@ deployed backend. With `data/osm/perth.osm.pbf` in place, start it with
 `docker compose up -d valhalla`. Routes outside that map extract cannot be matched. After
 replacing the extract, delete `data/valhalla` so the tiles are rebuilt.
 
+To package the existing Valhalla tiles into a standalone image, first start the local Valhalla
+service and wait for its tile build to finish, then run from the repository root:
+
+```powershell
+docker build -f backend\valhalla\Dockerfile -t transperth-valhalla:local data\valhalla
+```
+
+The image includes a snapshot of the tiles and configuration; rebuild it after updating them.
+It omits the timezone database because the directions table does not use time-dependent routing.
+For Vercel's container runtime, configure `PORT=8002` and protect the service from public
+access. Packaging the image alone does not deploy it or connect the production backend.
+
 ## How it works
 
 The app combines Transperth route data with OpenStreetMap road data, using Valhalla for the

@@ -41,8 +41,9 @@ services:
     image: ghcr.io/valhalla/valhalla-scripted:latest
     environment:
       build_elevation: "False"
+      build_time_zones: "False"
     volumes:
-      - ./data/valhalla:/custom_files
+      - ./valhalla:/custom_files
       - ./data/osm/perth.osm.pbf:/custom_files/perth.osm.pbf:ro
     ports:
       - "8002:8002"
